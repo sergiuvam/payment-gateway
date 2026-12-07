@@ -98,12 +98,18 @@ Field validation returns one failure in deterministic field-name order, identify
 
 Payment history is lost on restart and is not shared between instances. The API assumes a single trusted merchant and has no authentication or access controls.
 
-There is no idempotency or duplicate detection. If the bank authorises a payment but its response is lost, or the gateway crashes before saving the result, the payment may have succeeded without a local record. Retrying the POST can create another authorisation; a 503 or 504 does not make retrying safe.
+If the bank authorises a payment but its response is lost, or the gateway crashes before saving it, there may be no local record. Retrying can authorise the payment again because there is no idempotency support.
 
-For production, the first two improvements would be:
+Before production, I would focus on:
 
-1. Persist attempts before calling the bank, add merchant-scoped idempotency keys and use the bank's idempotency or reconciliation support to resolve unknown outcomes. A local database transaction alone cannot make the bank call atomic with storage.
-2. Add request correlation, metrics, tracing, health checks and alerts. Current diagnostics are application logs; bank latency, timeouts and unresolved attempts would be the first things to monitor.
+* **Storage and retries.** Store attempts in a shared database before calling the bank, with idempotency keys scoped to the merchant. Use the bank's idempotency and reconciliation support to resolve uncertain results. A database transaction alone cannot make the bank call atomic with storage.
+* **Diagnostics.** Add request IDs, metrics, tracing, health checks and alerts. Start by monitoring bank latency, timeouts and payments that need reconciliation.
+* **Bank outages.** Use a circuit breaker to stop repeated calls to an unhealthy bank and fail quickly. Keep existing payment lookups available. A bank decline should be treated as a normal decision.
+* **Access and overload.** Authenticate merchants and restrict access to their own payments. Use stateless API instances, shared storage and limits on incoming traffic, queued work and concurrent bank calls. Queues help absorb bursts, but processing still depends on the bank's capacity.
+
+Background processing is an option if merchants can accept a delayed decision. A future API version could save the attempt and an outbox event in one transaction, then return 202 Accepted with a status URL in `Location`. GET would return 200 with `Pending` while work is queued or running, and `Unknown` when the bank outcome needs reconciliation. Workers must handle duplicate deliveries safely. Queue bank-supported payment tokens so raw card numbers and CVVs stay out of durable messages. Signed webhooks or controlled polling would report completion.
+
+Load tests should cover normal traffic, bursts, slow bank responses and outages. Measure response times, completed payments and queue delays, and check recovery when dependencies return.
 
 ## Review the code
 
