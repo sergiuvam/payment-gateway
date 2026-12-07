@@ -109,4 +109,6 @@ For production, the first two improvements would be:
 
 Start at `PaymentController`, then follow `PaymentService` into `HttpBankClient`. `Payment` is the masked record stored by `InMemoryPaymentRepository` and returned by both endpoints. `ApiExceptionHandler` maps validation and bank failures to HTTP errors.
 
+Java sources were formatted with [google-java-format](https://github.com/google/google-java-format).
+
 Unit tests cover validation and service behaviour. `PaymentControllerIntegrationTest` covers the API flow with a stubbed bank transport. `HttpBankClientIntegrationTest` checks the real HTTP client and read timeout against a local server. Both suites run without Docker.
