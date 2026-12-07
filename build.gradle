@@ -1,0 +1,80 @@
+import org.gradle.process.CommandLineArgumentProvider
+
+plugins {
+  id 'java'
+  id 'org.springframework.boot' version "${springBootVersion}"
+  id 'io.spring.dependency-management' version "${dependencyManagementPluginVersion}"
+}
+
+java {
+  toolchain {
+    languageVersion = providers.gradleProperty('javaVersion')
+        .map { JavaLanguageVersion.of(it.toInteger()) }
+  }
+}
+
+repositories {
+  mavenCentral()
+}
+
+sourceSets {
+  integrationTest {
+    compileClasspath += sourceSets.main.output
+    runtimeClasspath += sourceSets.main.output
+  }
+}
+
+configurations {
+  mockitoAgent {
+    canBeConsumed = false
+    transitive = false
+  }
+  integrationTestImplementation.extendsFrom testImplementation
+  integrationTestRuntimeOnly.extendsFrom testRuntimeOnly
+}
+
+dependencies {
+  implementation 'org.springframework.boot:spring-boot-starter-webmvc'
+  implementation 'org.springframework.boot:spring-boot-starter-restclient'
+  implementation 'org.springframework.boot:spring-boot-starter-validation'
+  implementation "org.springdoc:springdoc-openapi-starter-webmvc-ui:${springdocVersion}"
+
+  testImplementation 'org.springframework.boot:spring-boot-starter-webmvc-test'
+  testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+  mockitoAgent 'org.mockito:mockito-core'
+}
+
+abstract class MockitoAgentArgumentProvider implements CommandLineArgumentProvider {
+  @InputFiles
+  @PathSensitive(PathSensitivity.RELATIVE)
+  abstract ConfigurableFileCollection getAgentJar()
+
+  @Override
+  Iterable<String> asArguments() {
+    ["-javaagent:${agentJar.singleFile.absolutePath}"]
+  }
+}
+
+tasks.withType(Test).configureEach {
+  def agentArguments = objects.newInstance(MockitoAgentArgumentProvider)
+  agentArguments.agentJar.from(configurations.mockitoAgent)
+  jvmArgumentProviders.add(agentArguments)
+}
+
+tasks.named('test', Test) {
+  description = 'Runs unit tests.'
+  useJUnitPlatform()
+}
+
+tasks.register('integrationTest', Test) {
+  description = 'Runs integration tests.'
+  group = 'verification'
+  testClassesDirs = sourceSets.integrationTest.output.classesDirs
+  classpath = sourceSets.integrationTest.runtimeClasspath
+  useJUnitPlatform()
+  shouldRunAfter tasks.named('test')
+}
+
+tasks.named('check') {
+  dependsOn tasks.named('integrationTest')
+}
