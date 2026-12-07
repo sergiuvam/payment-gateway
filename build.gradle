@@ -1,5 +1,3 @@
-import org.gradle.process.CommandLineArgumentProvider
-
 plugins {
   id 'java'
   id 'org.springframework.boot' version "${springBootVersion}"
